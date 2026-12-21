@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>APIs · API testing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/apis.js"></script>
+</head>
+<body>
+  <header></header>
+  <main class="columns manage">
+    <div class="stack">
+      <form id="add-api" class="panel stack" autocomplete="off">
+        <h1>Add an API</h1>
+        <fieldset class="segmented">
+          <legend>Environment</legend>
+          <label><input type="radio" name="environment" value="STAGING" checked><span>Staging</span></label>
+          <label><input type="radio" name="environment" value="PRODUCTION"><span>Production</span></label>
+        </fieldset>
+        <label class="field"><span>Name</span><input name="name" required maxlength="100" placeholder="Orders API"></label>
+        <label class="field"><span>Base URL</span>
+          <input name="baseUrl" class="mono" required placeholder="https://api.example.com" aria-describedby="url-help">
+          <small id="url-help">Paste a full URL and the path moves to the route below.</small></label>
+        <div class="route-row method-first">
+          <label class="field"><span>Method</span><select name="method" class="mono"></select></label>
+          <label class="field"><span>First route</span>
+            <input name="path" class="mono" required placeholder="/v1/orders/{orderId}"></label>
+        </div>
+        <div id="first-route-fields" hidden></div>
+        <details>
+          <summary>Headers and IP simulation</summary>
+          <div class="stack">
+            <label class="field"><span>Headers testers can add</span>
+              <input name="permittedHeaders" class="mono" placeholder="Accept, Accept-Language">
+              <small>Separate names with commas.</small></label>
+            <label class="field" id="simulation-field"><span>Simulated client IP header</span>
+              <input name="simulationHeader" class="mono" placeholder="X-Test-Client-IP">
+              <small>Your staging API must read this header. Leave empty to turn simulation off.</small></label>
+          </div>
+        </details>
+        <p class="notice bad form-error" role="alert" hidden></p>
+        <button type="submit" class="primary">Add API</button>
+      </form>
+      <form id="import" class="panel stack" autocomplete="off">
+        <h2>Import a Postman collection</h2>
+        <p class="muted">Adds each request as a route. Only the method, path and JSON
+          field names are read — never header values, tokens or bodies. Write routes stay disabled until you turn them on.</p>
+        <fieldset class="segmented">
+          <legend>Environment</legend>
+          <label><input type="radio" name="environment" value="STAGING" checked><span>Staging</span></label>
+          <label><input type="radio" name="environment" value="PRODUCTION"><span>Production</span></label>
+        </fieldset>
+        <label class="field"><span>Base URL</span>
+          <input name="baseUrl" class="mono" placeholder="https://api.example.com/api" aria-describedby="import-base-help">
+          <small id="import-base-help">Registers every endpoint under this host, ignoring the hosts in the file. Include a path such as <span class="mono">/api</span> to put it in front of every route. Leave empty to use the hosts the file already has.</small></label>
+        <label class="field"><span>Collection file (v2.1 JSON)</span>
+          <input type="file" name="file" accept="application/json,.json" required></label>
+        <details>
+          <summary>Variables</summary>
+          <label class="field"><span>One per line, like <span class="mono">baseUrl=https://api.example.com</span></span>
+            <textarea name="variables" class="mono" rows="3" placeholder="baseUrl=https://api.example.com"></textarea>
+            <small>Fills in any <span class="mono">{{name}}</span> the collection uses, such as the host.</small></label>
+        </details>
+        <p class="notice bad form-error" role="alert" hidden></p>
+        <button type="submit" class="primary">Import collection</button>
+        <div id="import-result" aria-live="polite"></div>
+      </form>
+      <section id="switch" class="panel" aria-live="polite"></section>
+    </div>
+    <section class="stack" aria-label="Registered APIs">
+      <h2 class="list-title">Registered APIs</h2>
+      <p id="list-error" class="notice bad" role="alert" hidden></p>
+      <div id="apis" class="stack"></div>
+    </section>
+  </main>
+</body>
+</html>

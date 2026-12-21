@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a request · API testing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/send.js"></script>
+  <script type="module" src="/mock.js"></script>
+</head>
+<body>
+  <header></header>
+  <p id="production-label" class="production-label" role="status" hidden>
+    <strong>Production</strong> <span>Requests reach the live API.</span>
+  </p>
+  <main class="columns">
+    <form id="draft" class="panel" autocomplete="off">
+      <h1>Send a request</h1>
+      <fieldset class="segmented">
+        <legend>Environment</legend>
+        <label><input type="radio" name="environment" value="STAGING" checked><span>Staging</span></label>
+        <label><input type="radio" name="environment" value="PRODUCTION"><span>Production</span></label>
+      </fieldset>
+      <p id="no-apis" class="notice" hidden></p>
+      <div id="fields" class="stack">
+        <label class="field"><span>API</span><select id="api"></select></label>
+        <label class="field"><span>Search endpoints</span>
+          <input type="search" id="endpoint-search" placeholder="API name, host, method or path" aria-controls="endpoint-results">
+        </label>
+        <div id="endpoint-results" hidden>
+          <small id="endpoint-count" role="status"></small>
+          <select id="endpoint-matches" aria-label="Matching endpoints" hidden></select>
+        </div>
+        <div class="route-row">
+          <label class="field"><span>Route</span><select id="route" class="mono"></select></label>
+          <label class="field"><span>Method</span><select id="method" class="mono"></select></label>
+        </div>
+        <div id="path-values" class="stack"></div>
+        <section>
+          <div class="section-head"><h2>Query</h2><button type="button" id="add-query" class="small">Add value</button></div>
+          <div id="query"></div>
+        </section>
+        <section id="headers-section">
+          <div class="section-head"><h2>Headers</h2><button type="button" id="add-header" class="small">Add header</button></div>
+          <div id="headers"></div>
+        </section>
+        <section id="body-section">
+          <div class="section-head"><h2>Body</h2>
+            <button type="button" id="add-field" class="small">Add field</button>
+            <button type="button" id="body-mode" class="small">Edit as JSON</button></div>
+          <div id="body-fields"></div>
+          <small id="body-help">Fields left blank are not sent. Use JSON to send an empty value.</small>
+          <textarea id="body" class="mono" rows="8" spellcheck="false" aria-label="JSON body" hidden></textarea>
+          <p id="body-error" class="notice bad" role="alert" hidden></p>
+          <label><input type="checkbox" id="remember-body"> Remember this payload after a response</label>
+          <small>Saved in this tab until sign-out or tab close. Leave unchecked for sensitive data.</small>
+          <div id="recent-bodies" hidden></div>
+        </section>
+        <label class="field"><span>Credential</span><select id="credential"></select></label>
+        <div id="simulation" class="field">
+          <label for="fixture">Simulated client IP</label>
+          <div class="inline">
+            <select id="fixture" class="mono"></select>
+            <button type="button" id="new-fixture">Pick a random IP</button>
+          </div>
+        </div>
+        <label class="field"><span>Request count</span>
+          <input id="repeat-count" type="number" min="1" max="100000" required value="1">
+          <small>1–100000 requests, one at a time. Keep this tab open. Allow about 10 minutes for 100000 requests.</small>
+        </label>
+        <button type="submit" class="primary">Review request</button>
+      </div>
+    </form>
+
+    <div class="stack">
+      <section id="review" class="panel" aria-live="polite" hidden></section>
+      <section id="result" class="panel" aria-live="polite">
+        <h2>Result</h2>
+        <p class="muted">Review a request, then send it. The API’s answer appears here.</p>
+      </section>
+      <form id="mock" class="panel">
+        <h2>Parallel mock test</h2>
+        <p class="muted">Runs in this tab only. No requests go to the selected API. Each simulated response takes about 300 ms.</p>
+        <div class="inline">
+          <label class="field"><span>Mock requests</span>
+            <input name="total" type="number" min="1" max="1000000" value="100" required>
+          </label>
+          <label class="field"><span>Workers</span>
+            <input name="workers" type="number" min="5" max="10" value="5" required>
+          </label>
+        </div>
+        <label><input name="errors" type="checkbox"> Simulate a failure every 10th request</label>
+        <progress value="0" max="1000000" aria-label="Mock responses"></progress>
+        <output role="status">Ready</output>
+        <div class="inline">
+          <button type="submit" class="primary">Start mock test</button>
+          <button type="button" disabled>Stop all workers</button>
+        </div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

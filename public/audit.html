@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audit log · API testing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/audit.js"></script>
+</head>
+<body>
+  <header></header>
+  <main>
+    <div class="section-head">
+      <h1>Audit log</h1>
+      <span class="muted grow">Kept for 30 days. Values, bodies and credentials are not recorded.</span>
+      <form id="search" class="inline" role="search">
+        <input type="search" name="text" class="mono" placeholder="Request ID or person" aria-label="Request ID or person">
+        <button type="submit">Search</button>
+      </form>
+    </div>
+    <div class="table-wrap panel">
+      <table>
+        <thead><tr><th>Time</th><th>Person</th><th>Environment</th><th>API</th><th>Request</th><th>Result</th><th class="number">Duration</th><th>Request ID</th></tr></thead>
+        <tbody id="entries"></tbody>
+      </table>
+    </div>
+    <button id="older" type="button" hidden>Show older entries</button>
+  </main>
+</body>
+</html>
