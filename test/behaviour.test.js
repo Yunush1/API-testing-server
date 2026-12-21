@@ -23,6 +23,14 @@ beforeEach(() => {
 
 const staging = (method, path, extra) => draft('STAGING', method, path, extra);
 
+test('local login rejects role selection and bad passwords', async () => {
+  for (const body of [{ user: 'owner' }, { email: 'owner@example.test', password: 'wrong' }]) {
+    const client = stack.client();
+    assert.equal((await client.call('POST', '/api/local-signin', body)).status, 401);
+    assert.equal((await client.call('GET', '/api/me')).status, 401);
+  }
+});
+
 test('API errors, redirects and network failures are reported as different results', async () => {
   const broken = await tester.send(staging('GET', '/broken'));
   assert.deepEqual([broken.result, broken.status], ['API_ERROR', 500]);
@@ -302,4 +310,58 @@ test('registration rejects unsafe APIs, routes, headers and credentials', async 
   assert.equal((await owner.call('PATCH', `/api/admin/apis/${id}`, { name: 'Renamed', enabled: false })).status, 204);
   assert.ok(!(await tester.call('GET', '/api/catalog')).body.some((a) => a.id === id));
   assert.equal((await owner.call('DELETE', `/api/admin/apis/${id}`)).status, 204);
+});
+
+test('mock API requires login and responds locally to concurrent requests', async () => {
+  assert.equal((await stack.client().call('POST', '/api/mock', {})).status, 401);
+  const results = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+    tester.call('POST', '/api/mock', { fail: i === 9 })));
+  assert.deepEqual(results.map(r => r.status), [...Array(9).fill(200), 503]);
+  assert.ok(results.every(r => r.body.mock));
+  assert.equal(stack.edge.log.length, 0);
+});
+
+test('mock API sends selected endpoint IDs in bulk', async () => {
+  const response = await tester.call('POST', '/api/mock', {
+    endpoints: ['users-list', 'orders-create'],
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, {
+    mock: true,
+    ok: true,
+    results: [
+      { endpoint: 'users-list', ok: true, status: 200 },
+      { endpoint: 'orders-create', ok: true, status: 200 },
+    ],
+  });
+  const failed = await tester.call('POST', '/api/mock', { endpoints: ['users-list'], fail: true });
+  assert.equal(failed.status, 503);
+  assert.deepEqual(failed.body.results, [{ endpoint: 'users-list', ok: false, status: 503 }]);
+  assert.equal((await tester.call('POST', '/api/mock', { endpoints: [] })).status, 400);
+  assert.equal((await tester.call('POST', '/api/mock', { endpoints: [42] })).status, 400);
+});
+
+test('sends API sends selected endpoint IDs in bulk', async () => {
+  const echo = staging('GET', '/echo');
+  const order = staging('GET', '/orders/{orderId}');
+  const response = await tester.call('POST', '/api/sends', {
+    requestId: randomUUID(),
+    endpoints: [String(echo.routeId), String(order.routeId)],
+    draft: { ...echo, pathValues: { orderId: 'bulk' } },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.results.length, 2);
+  assert.deepEqual(response.body.results.map(({ endpoint }) => endpoint),
+    [String(echo.routeId), String(order.routeId)]);
+  assert.ok(response.body.results.every(({ status }) => status === 200), JSON.stringify(response.body));
+  assert.equal((await tester.call('POST', '/api/sends', {
+    requestId: randomUUID(),
+    endpoints: [],
+    draft: echo,
+  })).status, 400);
+  assert.equal((await tester.call('POST', '/api/sends', {
+    requestId: randomUUID(),
+    endpoints: ['missing'],
+    draft: echo,
+  })).status, 400);
 });

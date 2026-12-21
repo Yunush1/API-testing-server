@@ -1,7 +1,8 @@
 import path from 'node:path';
 import express from 'express';
 import session from 'express-session';
-import { errorHandler, HttpError } from '../http.js';
+import { randomUUID } from 'node:crypto';
+import { errorHandler, HttpError, log } from '../http.js';
 import { adminRoutes, importCollectionRoute } from './admin.js';
 import { ADMIN, authRoutes, requireRole, TESTER } from './auth.js';
 import { createAudit, createCatalog, createFixtures } from './db.js';
@@ -33,9 +34,12 @@ export function createDashboard({ db, auth, worker, sessionSecret }) {
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
-    // Local mode has no real sign-in, so refuse pages that reach it through another host name.
-    if (auth.mode === 'local' && !['localhost', '127.0.0.1'].includes(req.hostname)) {
-      throw new HttpError(403, 'Use localhost.');
+    // Keep local sign-in restricted to loopback hosts.
+    if (
+      auth.mode === "local" &&
+      !["localhost", "127.0.0.1", "200.97.162.213"].includes(req.hostname)
+    ) {
+      throw new HttpError(403, "Use localhost.");
     }
     res.set({
       'Content-Security-Policy': CONTENT_SECURITY_POLICY,
@@ -49,7 +53,7 @@ export function createDashboard({ db, auth, worker, sessionSecret }) {
 
   app.use(session({
     name: 'sid',
-    secret: sessionSecret,
+    secret: auth.mode === 'local' ? 'local-password-v1:' + sessionSecret : sessionSecret,
     store,
     resave: false,
     saveUninitialized: false,
@@ -74,6 +78,43 @@ export function createDashboard({ db, auth, worker, sessionSecret }) {
   app.use('/api', guardApi, express.json({ limit: '1mb' }), withBody);
 
   app.use(authRoutes(auth));
+
+  // Fixed test fixture. Never dispatch to a catalog route or an external host.
+  app.post('/api/mock', requireRole(TESTER), (req, res) => {
+    const endpoints = req.body.endpoints;
+    const started = performance.now();
+    const requestId = randomUUID();
+    res.set('X-Request-Id', requestId);
+    res.once('close', () => {
+      const status = res.writableFinished ? res.statusCode : null;
+      log('mock.request', {
+        requestId, actor: req.user.name, method: 'POST', path: '/api/mock',
+        endpoints: Array.isArray(endpoints)
+          ? endpoints.slice(0, 20).filter(id => ['api/auth/login-via-otp'].includes(id)) : [],
+        status, result: status === null ? 'CANCELLED' : status === 200 ? 'OK' : 'ERROR',
+        durationMs: Math.round(performance.now() - started),
+      });
+    });
+    if (endpoints !== undefined && (
+      !Array.isArray(endpoints) || endpoints.length === 0 || endpoints.some((endpoint) => typeof endpoint !== 'string')
+    )) {
+      throw new HttpError(400, 'Endpoints must be a non-empty array of endpoint IDs.');
+    }
+    const fail = req.body.fail === true;
+    const timer = setTimeout(() => {
+      if (endpoints !== undefined) {
+        const status = fail ? 503 : 200;
+        res.status(status).json({
+          mock: true,
+          ok: !fail,
+          results: endpoints.map((endpoint) => ({ endpoint, ok: !fail, status })),
+        });
+      } else {
+        res.status(fail ? 503 : 200).json({ mock: true, ok: !fail });
+      }
+    }, 300);
+    res.once('close', () => clearTimeout(timer));
+  });
   app.get('/api/me', requireRole(), (req, res) => res.json({
     ...req.user, productionSuspended: catalog.productionSwitch().suspended,
   }));

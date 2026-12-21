@@ -20,6 +20,7 @@ const RESULTS = {
 let me;
 let catalog = [];
 let sending = false;
+let bulkEndpoints = [];
 
 const bodyEditor = createBodyEditor({
   rows: $('body-fields'),
@@ -43,6 +44,8 @@ function clearReview() {
 
 function showEnvironment() {
   resetSearch();
+  bulkEndpoints = [];
+  renderBulkEndpoints();
   const production = environment() === 'PRODUCTION';
   document.body.classList.toggle('in-production', production);
   $('production-label').hidden = !production;
@@ -83,21 +86,61 @@ function searchEndpoints() {
     : 'No matching endpoints in this environment.';
   const select = $('endpoint-matches');
   select.hidden = !matches.length;
-  fill(select, option('', 'Choose an endpoint'), ...matches.map(({ label }, i) => option(i, label)));
-  select.onchange = () => {
-    if (!select.value) return;
-    const { item, route } = matches[Number(select.value)];
-    clearReview();
-    const changed = selectedApi().id !== item.id;
-    $('api').value = item.id;
-    if (changed) showApi(route);
-    else {
-      $('route').value = route.path;
-      showRoute(route.method);
-    }
-    resetSearch();
-    $('route').focus();
+  fill(select, ...matches.map(({ label }, i) => option(i, label)));
+  select.onchange = updateEndpointButtons;
+  $('use-endpoint').onclick = () => {
+    if (select.selectedOptions.length !== 1) return;
+    useEndpoint(matches[Number(select.selectedOptions[0].value)]);
   };
+  $('add-bulk-endpoints').onclick = () => {
+    const selected = [...select.selectedOptions].map(({ value }) => matches[Number(value)]);
+    for (const endpoint of selected) {
+      if (!bulkEndpoints.some(({ route }) => route.id === endpoint.route.id)) bulkEndpoints.push(endpoint);
+    }
+    renderBulkEndpoints();
+    resetSearch();
+  };
+  updateEndpointButtons();
+}
+
+function updateEndpointButtons() {
+  const selected = $('endpoint-matches').selectedOptions.length;
+  $('use-endpoint').disabled = selected !== 1;
+  $('add-bulk-endpoints').disabled = selected === 0;
+}
+
+function useEndpoint({ item, route }) {
+  clearReview();
+  const changed = selectedApi().id !== item.id;
+  $('api').value = item.id;
+  if (changed) showApi(route);
+  else {
+    $('route').value = route.path;
+    showRoute(route.method);
+  }
+  resetSearch();
+  $('route').focus();
+}
+
+function renderBulkEndpoints() {
+  const panel = $('bulk-selection');
+  panel.hidden = bulkEndpoints.length === 0;
+  fill($('bulk-endpoints'), ...bulkEndpoints.map(({ item, route }, index) =>
+    h('div', { class: 'inline' },
+      h('span', { class: 'mono grow' }, `${route.method} ${route.path} — ${item.name}`),
+      h('button', {
+        type: 'button',
+        class: 'small',
+        'aria-label': `Remove ${route.method} ${route.path}`,
+        onclick: () => {
+          bulkEndpoints.splice(index, 1);
+          renderBulkEndpoints();
+        },
+      }, 'Remove'))));
+  const write = bulkEndpoints.some(({ route }) => route.method !== 'GET');
+  $('bulk-confirm-label').hidden = !write;
+  if (!write) $('bulk-confirm').checked = false;
+  $('bulk-send').disabled = bulkEndpoints.length === 0 || (write && !$('bulk-confirm').checked);
 }
 
 function showApi(target) {
@@ -301,6 +344,36 @@ async function sendOnce(draft, write) {
   }
 }
 
+async function sendBulk() {
+  if (sending || bulkEndpoints.length === 0) return;
+  sending = true;
+  form.inert = true;
+  $('bulk-send').disabled = true;
+  fill($('result'), h('h2', {}, 'Result'), h('p', { class: 'muted' }, 'Waiting for the APIs…'));
+  try {
+    const draft = { ...readDraft(), confirmed: $('bulk-confirm').checked };
+    const result = await api('POST', '/api/sends', {
+      requestId: crypto.randomUUID(),
+      endpoints: bulkEndpoints.map(({ route }) => String(route.id)),
+      draft,
+    });
+    fill($('result'), h('h2', {}, 'Bulk result'),
+      ...result.results.map(({ endpoint, result: outcome, status, message }) =>
+        h('article', {},
+          h('h3', { class: 'mono' }, endpoint),
+          h('p', { class: `notice ${RESULTS[outcome]?.[0] ?? 'bad'}` },
+            h('strong', {}, RESULTS[outcome]?.[1] ?? outcome),
+            status ? ` · HTTP ${status}` : '',
+            message ? ` · ${message}` : ''))));
+  } catch (error) {
+    showProblem(error);
+  } finally {
+    sending = false;
+    form.inert = false;
+    renderBulkEndpoints();
+  }
+}
+
 function formatBody(result) {
   const type = result.headers?.find((header) => header.name === 'content-type')?.value ?? '';
   if (/json/i.test(type) && !result.truncated) {
@@ -356,6 +429,8 @@ if (me) {
     event.preventDefault();
     if (!$('endpoint-results').hidden) $('endpoint-matches').focus();
   });
+  $('bulk-confirm').addEventListener('change', renderBulkEndpoints);
+  $('bulk-send').addEventListener('click', sendBulk);
   $('api').addEventListener('change', () => { resetSearch(); showApi(); });
   $('route').addEventListener('change', () => showRoute());
   $('method').addEventListener('change', showMethod);

@@ -23,7 +23,10 @@ export function dashboardConfig(env) {
     sessionSecret: required('SESSION_SECRET', 32),
     // Longer than the worker's own limits, so the worker normally reports the outcome.
     worker: { url: required('WORKER_URL'), token: required('WORKER_TOKEN', 32), timeoutMs: 25_000 },
-    auth: mode === 'local' ? { mode } : {
+    auth: mode === 'local' ? {
+      mode,
+      accounts: [{ email: required('LOCAL_ADMIN_EMAIL'), password: required('LOCAL_ADMIN_PASSWORD', 12), role: 'owner' }],
+    } : {
       mode,
       publicUrl: required('PUBLIC_URL'),
       issuer: required('OIDC_ISSUER'),

@@ -8,6 +8,13 @@ const output = form.querySelector('output');
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (start.disabled || !form.reportValidity()) return;
+  const options = [...form.querySelectorAll('[name="mockEndpoint"]')];
+  const endpoints = options.filter(option => option.checked).map(option => option.value);
+  if (!endpoints.length) {
+    output.value = 'Select at least one mock endpoint.';
+    return;
+  }
+  const controls = [total, workers, errors, start, ...options];
   const count = total.valueAsNumber;
   const size = Math.min(workers.valueAsNumber, count);
   const pool = [];
@@ -27,7 +34,7 @@ form.addEventListener('submit', event => {
     if (closed) return;
     closed = true;
     for (const worker of pool) worker.terminate();
-    for (const control of [total, workers, errors, start]) control.disabled = false;
+    for (const control of controls) control.disabled = false;
     stop.disabled = true;
     stop.onclick = null;
     render(state);
@@ -36,10 +43,10 @@ form.addEventListener('submit', event => {
   function assign(worker) {
     if (assigned >= count) return;
     assigned++;
-    worker.postMessage(errors.checked && assigned % 10 === 0);
+    worker.postMessage({ endpoints, fail: errors.checked && assigned % 10 === 0 });
   }
 
-  for (const control of [total, workers, errors, start]) control.disabled = true;
+  for (const control of controls) control.disabled = true;
   stop.disabled = false;
   stop.onclick = () => finish('Stopped');
   render('Running');
@@ -47,12 +54,14 @@ form.addEventListener('submit', event => {
     for (let i = 0; i < size; i++) {
       const worker = new Worker('/mock-worker.js');
       pool.push(worker);
-      worker.onerror = () => finish('Mock worker failed');
+      worker.onerror = () => finish('Could not load the mock worker. Reopen the dashboard using the address printed by the server');
       worker.onmessage = ({ data }) => {
         if (closed) return;
         done++;
         elapsed += data.ms;
         if (!data.ok) failed++;
+        if (data.status === 401) return finish('Sign in again');
+        if (data.status !== 200 && data.status !== 503) return finish('Mock API unavailable');
         if (done === count) return finish('Finished');
         render('Running');
         assign(worker);

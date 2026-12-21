@@ -1,26 +1,34 @@
-import { api, h, showError } from './common.js';
+﻿import { api, h, showError } from './common.js';
 
 const choices = document.querySelector('#choices');
-
-if (location.search.includes('failed')) {
-  showError(document.querySelector('#error'), 'Sign-in did not finish. Try again, or ask an administrator to check the identity provider settings.');
-}
-
-const localUser = (user, title, detail) => h('button', {
-  class: 'choice',
-  onclick: async () => {
-    await api('POST', '/api/local-signin', { user });
-    location.href = '/';
-  },
-}, h('strong', {}, title), h('span', {}, detail));
-
+const error = document.querySelector('#error');
 const { mode } = await api('GET', '/auth/mode');
 if (mode === 'local') {
-  document.querySelector('#intro').textContent = 'This copy runs on your computer only. Choose who to sign in as.';
-  choices.append(
-    localUser('owner', 'Administrator', 'Adds APIs, sends any request, reads the audit log'),
-    localUser('tester', 'Tester', 'Sends read-only requests to approved routes'),
-  );
+  document.querySelector('#intro').textContent = 'Sign in to your local dashboard.';
+  const email = h('input', { name: 'email', type: 'email', autocomplete: 'username', required: true });
+  const password = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+  const submit = h('button', { type: 'submit', class: 'primary' }, 'Sign in');
+  const form = h('form', { class: 'stack', method: 'post' },
+    h('label', { class: 'field' }, 'Email', email),
+    h('label', { class: 'field' }, 'Password', password), submit);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    showError(error, null);
+    try {
+      await api('POST', '/api/local-signin', { email: email.value, password: password.value });
+      location.replace('/');
+    } catch (problem) {
+      showError(error, problem.message);
+      password.value = '';
+      password.focus();
+      submit.disabled = false;
+    }
+  });
+  choices.append(form);
+  email.focus();
 } else {
+  if (location.search.includes('failed')) showError(error, 'Sign-in did not finish. Try again.');
   choices.append(h('a', { class: 'button primary', href: '/auth/signin' }, 'Sign in with your team account'));
 }

@@ -57,7 +57,8 @@ function createEdge() {
 }
 
 /** Runs the edge, worker and dashboard on this computer with real HTTP between them. */
-export async function startStack({ worker: workerOverrides = {}, auth = { mode: 'local' } } = {}) {
+const testAccounts = ['owner', 'tester'].map(role => ({ role, email: role + '@example.test', password: role + '-test-password' }));
+export async function startStack({ worker: workerOverrides = {}, auth = { mode: 'local', accounts: testAccounts } } = {}) {
   const edge = createEdge();
   const edgePort = await listen(edge.server);
 
@@ -97,7 +98,8 @@ export async function startStack({ worker: workerOverrides = {}, auth = { mode: 
     client: () => new Client(url),
     async signIn(user) {
       const client = new Client(url);
-      await client.call('POST', '/api/local-signin', { user });
+      const { email, password } = testAccounts.find(account => account.role === user);
+      await client.call('POST', '/api/local-signin', { email, password });
       return client;
     },
     stop() {

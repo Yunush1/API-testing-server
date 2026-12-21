@@ -10,14 +10,14 @@ browser ──► dashboard ──► worker ──► NAT gateway ──► API
 
 ## Try it on your computer
 
-Requires Node.js 22.13 or later.
+Requires Node.js 22.13 or later. For local development, set `LOCAL_ADMIN_EMAIL` and `LOCAL_ADMIN_PASSWORD` in `.env`. Use at least 12 characters and quote the password to preserve any # characters.
 
 ```
 npm install
 npm run dev
 ```
 
-Open http://localhost:8080 and sign in as **Administrator**.
+Open http://127.0.0.1:8080 and sign in with the local administrator email and password.
 
 1. On **APIs**, enter a name, paste a URL such as `https://api.example.com/v1/orders/{orderId}`, choose a method and select **Add API**. Everything is saved in `data/apitest.db` (SQLite).
 2. For POST, PUT, PATCH and DELETE routes, add the body fields the API expects, such as `phone` as Text. Only names and types are saved.

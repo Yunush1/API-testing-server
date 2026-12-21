@@ -30,8 +30,20 @@
         </label>
         <div id="endpoint-results" hidden>
           <small id="endpoint-count" role="status"></small>
-          <select id="endpoint-matches" aria-label="Matching endpoints" hidden></select>
+          <select id="endpoint-matches" aria-label="Matching endpoints" multiple hidden></select>
+          <div class="inline">
+            <button type="button" id="use-endpoint" class="small" disabled>Use endpoint</button>
+            <button type="button" id="add-bulk-endpoints" class="small" disabled>Add to bulk send</button>
+          </div>
         </div>
+        <section id="bulk-selection" hidden>
+          <div class="section-head"><h2>Selected endpoints</h2></div>
+          <div id="bulk-endpoints" class="stack"></div>
+          <label id="bulk-confirm-label" hidden>
+            <input type="checkbox" id="bulk-confirm"> I confirm these write requests can change live or staging data.
+          </label>
+          <button type="button" id="bulk-send" class="primary" disabled>Send selected endpoints</button>
+        </section>
         <div class="route-row">
           <label class="field"><span>Route</span><select id="route" class="mono"></select></label>
           <label class="field"><span>Method</span><select id="method" class="mono"></select></label>
@@ -81,7 +93,7 @@
       </section>
       <form id="mock" class="panel">
         <h2>Parallel mock test</h2>
-        <p class="muted">Runs in this tab only. No requests go to the selected API. Each simulated response takes about 300 ms.</p>
+        <p class="muted">Sends HTTP requests to <code>POST /api/mock</code> on this dashboard. The mock waits 300 ms before replying. Your selected API and payload are excluded.</p>
         <div class="inline">
           <label class="field"><span>Mock requests</span>
             <input name="total" type="number" min="1" max="1000000" value="100" required>
@@ -90,6 +102,11 @@
             <input name="workers" type="number" min="5" max="10" value="5" required>
           </label>
         </div>
+        <fieldset class="stack">
+          <legend>Mock endpoints</legend>
+          <label><input type="checkbox" name="mockEndpoint" value="users-list" checked> users-list</label>
+          <label><input type="checkbox" name="mockEndpoint" value="orders-create"> orders-create</label>
+        </fieldset>
         <label><input name="errors" type="checkbox"> Simulate a failure every 10th request</label>
         <progress value="0" max="1000000" aria-label="Mock responses"></progress>
         <output role="status">Ready</output>

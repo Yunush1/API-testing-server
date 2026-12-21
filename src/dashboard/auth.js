@@ -1,4 +1,5 @@
 import express from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { HttpError, log } from '../http.js';
 
@@ -48,16 +49,23 @@ export function authRoutes(auth) {
     req.session.destroy((error) => (error ? next(error) : res.clearCookie('sid').status(204).end()));
   });
 
-  if (auth.mode === 'local') addLocalSignIn(router);
+  if (auth.mode === 'local') addLocalSignIn(router, auth.accounts);
   else addOidcSignIn(router, auth);
   return router;
 }
 
-function addLocalSignIn(router) {
+function addLocalSignIn(router, accounts) {
+  const digest = value => createHash('sha256').update(value).digest();
+  const users = accounts.map(({ email, password, role }) => ({
+    email: email.trim().toLowerCase(), password: digest(password), user: LOCAL_USERS[role],
+  }));
   router.post('/api/local-signin', async (req, res) => {
-    const user = Object.hasOwn(LOCAL_USERS, req.body.user) ? LOCAL_USERS[req.body.user] : null;
-    if (!user) throw new HttpError(400, 'Choose a local user.');
-    await signIn(req, user);
+    const { email, password } = req.body;
+    const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const provided = digest(typeof password === 'string' ? password : '');
+    const account = users.find(entry => timingSafeEqual(entry.password, provided) && entry.email === address);
+    if (!account) throw new HttpError(401, 'Incorrect email or password.');
+    await signIn(req, account.user);
     res.status(204).end();
   });
 }

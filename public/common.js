@@ -6,6 +6,8 @@ export async function api(method, url, body) {
     method,
     headers: { 'X-Requested-By': 'dashboard', ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
+  }).catch(() => {
+    throw new Error('Dashboard unreachable. Check the server and reload using its 127.0.0.1 address.');
   });
   if (response.status === 401 && location.pathname !== '/signin.html') {
     clearPayloads();

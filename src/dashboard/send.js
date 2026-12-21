@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import { HttpError, log } from '../http.js';
 import { evaluate, PolicyDenied } from '../policy.js';
 import { WRITE } from './auth.js';
@@ -48,38 +49,83 @@ export function sendRoutes({ catalog, fixtures, audit, worker }) {
     const { requestId } = req.body;
     const user = policyUser(req.user);
     if (!UUID.test(requestId)) throw new HttpError(400, 'The request ID is not valid.');
-    // The browser picks the ID, so a repeated delivery of the same click is refused.
-    if (audit.exists(requestId)) throw new HttpError(409, 'This request was already submitted.');
-
-    const records = catalog.recordsFor(draft);
-    const entry = { requestId, actor: user.name, api: records.api, route: records.route };
-    const refuse = (result, message) => {
-      audit.begin({ ...entry, result });
-      log('request', { requestId, actor: user.name, result });
-      res.json({ requestId, result, message });
-    };
-
-    try {
-      evaluate(draft, records, user);
-    } catch (error) {
-      if (!(error instanceof PolicyDenied)) throw error;
-      refuse('POLICY_DENIED', error.message);
+    const endpoints = req.body.endpoints;
+    if (endpoints === undefined) {
+      res.json(await sendDraft({ requestId, draft, user, catalog, audit, worker }));
       return;
     }
-    if (audit.overLimit(user.name)) {
-      refuse('RATE_LIMITED', `You can send ${REQUESTS_PER_MINUTE} requests per minute. Nothing was sent. Try again shortly.`);
-      return;
+    if (!Array.isArray(endpoints) || endpoints.length === 0
+      || endpoints.some((endpoint) => typeof endpoint !== 'string' || !/^[1-9]\d*$/.test(endpoint))) {
+      throw new HttpError(400, 'Endpoints must be a non-empty array of endpoint IDs.');
     }
-
-    // Nothing awaits between the limit check and this insert, so parallel clicks cannot slip past the limit.
-    audit.begin({ ...entry, result: 'PENDING' });
-    const result = await dispatch({ requestId, user, draft, records }, worker);
-    audit.finish(result);
-    log('request', { requestId, actor: user.name, result: result.result, status: result.status });
-    res.json(result);
+    const routes = endpoints.map((endpoint) => {
+      const route = catalog.route(Number(endpoint));
+      if (!route) throw new HttpError(400, `Endpoint ${endpoint} is not registered.`);
+      return route;
+    });
+    const results = [];
+    for (let i = 0; i < routes.length; i++) {
+      const endpointDraft = draftForRoute(draft, routes[i]);
+      const result = await sendDraft({
+        requestId: i === 0 ? requestId : randomUUID(),
+        draft: endpointDraft,
+        user,
+        catalog,
+        audit,
+        worker,
+      });
+      results.push({ endpoint: endpoints[i], ...result });
+    }
+    res.json({ results });
   });
 
   return router;
+}
+
+function draftForRoute(draft, route) {
+  const names = new Set([...route.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1]));
+  const pathValues = Object.fromEntries(Object.entries(draft.pathValues ?? {})
+    .filter(([name]) => names.has(name)));
+  const sameApi = route.apiId === draft.apiId;
+  return {
+    ...draft,
+    apiId: route.apiId,
+    routeId: route.id,
+    pathValues,
+    credentialId: sameApi ? draft.credentialId : null,
+    fixtureId: sameApi ? draft.fixtureId : null,
+  };
+}
+
+async function sendDraft({ requestId, draft, user, catalog, audit, worker }) {
+  // The browser picks the ID, so a repeated delivery of the same click is refused.
+  if (audit.exists(requestId)) throw new HttpError(409, 'This request was already submitted.');
+
+  const records = catalog.recordsFor(draft);
+  const entry = { requestId, actor: user.name, api: records.api, route: records.route };
+  const refuse = (result, message) => {
+    audit.begin({ ...entry, result });
+    log('request', { requestId, actor: user.name, result });
+    return { requestId, result, message };
+  };
+
+  try {
+    evaluate(draft, records, user);
+  } catch (error) {
+    if (!(error instanceof PolicyDenied)) throw error;
+    return refuse('POLICY_DENIED', error.message);
+  }
+  if (audit.overLimit(user.name)) {
+    return refuse('RATE_LIMITED',
+      `You can send ${REQUESTS_PER_MINUTE} requests per minute. Nothing was sent. Try again shortly.`);
+  }
+
+  // Nothing awaits between the limit check and this insert, so parallel clicks cannot slip past the limit.
+  audit.begin({ ...entry, result: 'PENDING' });
+  const result = await dispatch({ requestId, user, draft, records }, worker);
+  audit.finish(result);
+  log('request', { requestId, actor: user.name, result: result.result, status: result.status });
+  return result;
 }
 
 /** Hands the command to the worker once and always resolves to a result. */
