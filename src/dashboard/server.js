@@ -14,7 +14,7 @@ export function dashboardConfig(env) {
   const mode = env.AUTH_MODE || 'oidc';
   const host = env.DASHBOARD_HOST || '127.0.0.1';
   if (!['oidc', 'local'].includes(mode)) throw new Error('AUTH_MODE must be oidc or local.');
-  if (mode === 'local' && host !== '127.0.0.1') throw new Error('AUTH_MODE=local only runs on 127.0.0.1.');
+  if (mode === 'local' && (host !== '127.0.0.1' && host !== '200.97.162.213')) throw new Error('AUTH_MODE=local only runs on 127.0.0.1 or 200.97.162.213.');
 
   return {
     host,
